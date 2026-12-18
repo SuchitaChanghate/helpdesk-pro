@@ -112,12 +112,4 @@ git commit -m "feat: support PostgreSQL storage"
 git push -u origin feature/postgresql
 ```
 
-## Next milestones
 
-1. PostgreSQL, SQLAlchemy and migration tooling.
-2. User accounts, secure password hashing and role-based authorization.
-3. Comments, ticket history and audit trail.
-4. SLA rules, automated assignment and notifications.
-5. CI, Docker and deployment.
-
-**Limitations:** This release is designed for local learning. No authentication, authorization, audit history, production migrations or concurrent workflow guarantees are present. Anyone able to access the API can read or modify tickets; do not expose it publicly or store real employee information yet.
