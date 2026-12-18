@@ -48,6 +48,7 @@
           <form class="filters" id="filters">
             <label class="search"><span>Search</span><input name="search" placeholder="Title, description, employee…" maxlength="120"></label>
             <label><span>Status</span><select name="status"><option value="">All statuses</option><option>Open</option><option>Assigned</option><option>In Progress</option><option>Resolved</option><option>Closed</option></select></label>
+            <label><span>Category</span><select name="category"><option value="">All categories</option><option>Hardware</option><option>Network</option><option>Software</option><option>Access</option><option>Security</option><option>Other</option></select></label>
             <label><span>Priority</span><select name="priority"><option value="">All priorities</option><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></label>
             <label><span>SLA</span><select name="overdue"><option value="">Any deadline</option><option value="true">Overdue only</option></select></label>
             <label id="archive-filter" hidden><span>Archive</span><select name="archived"><option value="">Active tickets</option><option value="true">Archived tickets</option></select></label>
@@ -55,7 +56,7 @@
           </form>
           <div id="notice" role="status" aria-live="polite"></div>
           <div class="table-wrap"><table>
-            <thead><tr><th>ID</th><th>Issue</th><th>Employee</th><th>Priority</th><th>Status</th><th>Engineer</th><th>SLA deadline</th><th>Action</th></tr></thead>
+            <thead><tr><th>ID</th><th>Issue</th><th>Employee</th><th>Category</th><th>Priority</th><th>Status</th><th>Engineer</th><th>SLA deadline</th><th>Action</th></tr></thead>
             <tbody id="ticket-rows"></tbody>
           </table></div>
           <div id="empty" hidden><h3>No tickets found</h3><p>Create a ticket or adjust the filters.</p></div>
@@ -83,7 +84,24 @@
             <button class="primary" type="submit">Create account</button>
           </form>
           <p id="user-message" role="status"></p>
-          <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody id="user-rows"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Skills</th></tr></thead><tbody id="user-rows"></tbody></table></div>
+        </section>
+        <section class="panel team-panel skills-panel">
+          <div class="panel-header"><div><h2>Engineer skills</h2><p class="muted">Configure the categories each engineer can handle.</p></div></div>
+          <form id="skills-form" class="skills-form">
+            <label>Engineer<select id="skill-engineer" required></select></label>
+            <p id="skill-workload" class="muted"></p>
+            <fieldset class="skill-options"><legend>Technical skills</legend>
+              <label><input type="checkbox" name="skills" value="Hardware">Hardware</label>
+              <label><input type="checkbox" name="skills" value="Network">Network</label>
+              <label><input type="checkbox" name="skills" value="Software">Software</label>
+              <label><input type="checkbox" name="skills" value="Access">Access</label>
+              <label><input type="checkbox" name="skills" value="Security">Security</label>
+              <label><input type="checkbox" name="skills" value="Other">General support</label>
+            </fieldset>
+            <button type="submit" class="primary" id="save-skills">Save skills</button>
+            <p id="skill-message" role="status"></p>
+          </form>
         </section>
       </section>
     </main>
@@ -102,6 +120,26 @@
       <div class="dialog-actions"><button type="button" id="archive-ticket" class="danger" hidden>Archive ticket</button><button type="submit" class="primary" id="save">Save ticket</button></div>
     </form>
     <section id="discussion" hidden>
+      <div class="dialog-section triage-panel">
+        <div class="attachment-heading"><h3>Intelligent triage</h3><span class="triage-state" id="triage-state"></span></div>
+        <div class="triage-summary">
+          <article><small>Current category</small><strong id="current-category">—</strong></article>
+          <article><small>Suggested category</small><strong id="predicted-category">—</strong><small id="model-score"></small></article>
+          <article><small>Suggested priority</small><strong id="suggested-priority">—</strong></article>
+        </div>
+        <p id="category-reason" class="muted"></p><p id="priority-reason" class="muted"></p>
+        <form id="triage-form" hidden>
+          <div class="triage-controls">
+            <label>Confirm category<select name="category" required><option>Hardware</option><option>Network</option><option>Software</option><option>Access</option><option>Security</option><option>Other</option></select></label>
+            <label>Confirm priority<select name="priority"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></label>
+          </div>
+          <button type="button" id="use-suggested-priority" class="ghost triage-use">Use suggested priority</button>
+          <label id="recommendation-label">Recommended engineer<select name="assignee_id"><option value="">Keep current assignment</option></select></label>
+          <small id="recommendation-note" class="muted"></small>
+          <button type="submit" class="primary">Confirm triage</button>
+        </form>
+        <p id="triage-message" role="status" class="form-message"></p>
+      </div>
       <div class="dialog-section">
         <div class="attachment-heading"><h3>Attachments</h3><span id="attachment-usage" class="muted"></span></div>
         <div id="attachments"></div>

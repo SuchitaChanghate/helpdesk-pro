@@ -39,6 +39,15 @@ def migrate(db):
         "due_at": "TEXT",
         "version": "INTEGER NOT NULL DEFAULT 1",
         "archived": "INTEGER NOT NULL DEFAULT 0",
+        "category": "TEXT NOT NULL DEFAULT 'Other' CHECK(category IN ('Hardware','Network','Software','Access','Security','Other'))",
+        "predicted_category": "TEXT",
+        "model_score": "DOUBLE PRECISION",
+        "suggested_priority": "TEXT",
+        "category_reason": "TEXT",
+        "priority_reason": "TEXT",
+        "triage_model": "TEXT",
+        "triage_reviewed_at": "TEXT",
+        "triage_reviewed_by": "INTEGER REFERENCES users(id)",
     }.items():
         if name not in columns:
             db.execute(f"ALTER TABLE tickets ADD COLUMN {name} {definition}")
@@ -78,7 +87,14 @@ def migrate(db):
         CHECK((deleted_at IS NULL AND content IS NOT NULL AND deleted_by IS NULL)
             OR (deleted_at IS NOT NULL AND content IS NULL AND deleted_by IS NOT NULL))
     )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS engineer_skills (
+        engineer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        category TEXT NOT NULL CHECK(category IN ('Hardware','Network','Software','Access','Security','Other')),
+        PRIMARY KEY(engineer_id,category)
+    )""")
     for sql in [
+        "CREATE INDEX IF NOT EXISTS idx_tickets_category ON tickets(category)",
+        "CREATE INDEX IF NOT EXISTS idx_engineer_skills_category ON engineer_skills(category)",
         "CREATE INDEX IF NOT EXISTS idx_attachments_ticket ON attachments(ticket_id,deleted_at)",
         "CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id,read_at)",
         "CREATE INDEX IF NOT EXISTS idx_notification_outbox ON notifications(email_state,next_attempt_at)",

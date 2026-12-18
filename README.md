@@ -1,6 +1,6 @@
-# HelpDesk Pro — Ticket Attachments (v0.4)
+# HelpDesk Pro — Intelligent Triage (v0.5)
 
-A Python-first service desk application for learning real backend development. Includes accounts, role-based permissions, ticket comments, audit history, SQLite/PostgreSQL, automated notifications, SLA escalation, file attachments and CI checks.
+A Python-first service desk application for learning real backend development. Includes accounts, role-based permissions, ticket comments, audit history, SQLite/PostgreSQL, automated notifications, SLA escalation, file attachments, intelligent ticket triage and CI checks.
 
 ## Run locally on Windows
 
@@ -90,6 +90,17 @@ The upload endpoint accepts a raw binary body rather than multipart. In Swagger,
 
 These checks are not malware scanning or complete document validation. Treat uploaded files as untrusted, and use only test data. A production deployment needs antivirus/content scanning, request and storage rate limits, retention policies and reviewed object storage for larger files. See the [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
 
+## Intelligent ticket triage
+
+In **Team management**, choose an engineer and save their technical skills. Create a ticket, then open **Manage → Intelligent triage** to view the suggested category, suggested priority and model score. An administrator can confirm or correct the category, accept or override priority and choose a recommended engineer. Confirming the review records an audit event and uses the existing assignment, notification and SLA rules.
+
+- Categories: Hardware, Network, Software, Access, Security and Other. The initial predicted category is tentative; an administrator confirms it. Filter the ticket list by category.
+- A local scikit-learn TF-IDF vectorizer and logistic regression model learns from 75 synthetic examples in `app/data/triage_examples.json`. Weak or ambiguous signals fall back to Other. No external AI API or token is required; ticket text stays in the application.
+- The displayed raw model score is not a calibrated probability of correctness. This small English-language demonstration dataset has not been validated against real support tickets.
+- Priority suggestions use impact-related phrases, not a trained severity model. The submitted priority and its SLA remain unchanged unless a user explicitly updates priority; verify negation, context and actual business impact.
+- Engineer recommendations match administrator-configured skills and rank by count of active assigned tickets, with a deterministic tie-breaker. They do not measure availability, shift scheduling or complexity. No engineer is assigned automatically.
+- Edits to the title or description refresh suggestions and clear the review marker without replacing a previously chosen category. Legacy tickets get suggestions on demand; viewing them does not write to the database.
+
 ## Database
 
 SQLite is the default. The existing v0.1 database is upgraded in place on startup, retaining old ticket data. **Back up helpdesk.db before upgrading.** Legacy tickets without accounts remain available to an admin; legacy names are preserved, and a real engineer account must be selected before continuing an assigned ticket's workflow. This is a schema migration, not a data transfer from SQLite into PostgreSQL.
@@ -128,6 +139,9 @@ For write requests in Swagger, enter `1` in the `X-Helpdesk-Request` header. Log
 | GET / POST | /api/tickets/{id}/attachments | List and upload file |
 | GET | /api/tickets/{id}/attachments/{attachment_id}/download | Permission-checked download |
 | DELETE | /api/tickets/{id}/attachments/{attachment_id} | Remove attachment |
+| GET / PUT | /api/engineers/skills (GET), /api/engineers/{engineer_id}/skills (PUT) | Admin-only skill profiles |
+| GET | /api/tickets/{id}/triage | Scoped suggestions, admin-only engineer recommendations |
+| POST | /api/tickets/{id}/triage/review | Admin confirms category and optional priority/assignment with current version |
 | GET | /api/summary | Role-scoped dashboard metrics |
 | GET | /api/notifications | Current user's inbox and unread count |
 | POST | /api/notifications/{id}/read | Mark a notification read |
@@ -150,6 +164,8 @@ app/
   notifications.py Durable inbox, SLA events and email outbox
   worker.py       Periodic SLA scan, SMTP delivery and retries
   attachments.py  Binary upload, file validation, private storage and quotas
+  triage.py       Local classifier, priority rules and skill ranking
+  data/           Synthetic training examples
   static/         Browser dashboard, login and team management
 tests/            SQLite API and migration tests, optional PostgreSQL smoke test
 .github/workflows/ci.yml   Automated CI checks
@@ -173,4 +189,4 @@ $env:HELPDESK_RUN_BROWSER_TESTS = "1"
 python -m unittest tests.test_browser -v
 ```
 
-Runs a local server against a temporary database, signs in, creates a ticket, uploads a file, downloads and compares its bytes, then removes it. CI runs this separately from the database tests.
+Runs a local server against a temporary database, signs in, creates a ticket, uploads a file, downloads and compares its bytes, then removes it, configures engineer skills and confirms intelligent triage. CI runs this separately from the database tests.

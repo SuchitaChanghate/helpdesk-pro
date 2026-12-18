@@ -38,12 +38,16 @@ class TicketService:
             raise TicketNotFound(f"Ticket #{ticket_id} not found")
         return ticket
 
-    def update(self, ticket_id, data, user):
+    def update(self, ticket_id, data, user, review=False):
         current = self.get(ticket_id, user)
         if data.version != current["version"]:
             raise Conflict("Ticket changed. Reload and try again.")
-        changes = data.model_dump(mode="json", exclude_unset=True, exclude={"version"})
+        changes = data.model_dump(mode="json", exclude_unset=True, exclude={"version"}, exclude_none=review)
         role, status = user["role"], current["status"]
+        if review and role != "admin":
+            raise Forbidden("Only administrators can review triage")
+        if review and "assignee_id" in changes and status not in {"Open", "Assigned", "In Progress"}:
+            raise WorkflowError("Only active tickets can be assigned during triage")
         if role != "admin":
             own = current["created_by"] == user["id"]
             assigned = current["assignee_id"] == user["id"] and role == "engineer"
@@ -74,15 +78,15 @@ class TicketService:
         if new_status == "Open":
             changes["assignee_id"] = None
             changes["assignee"] = None
-        elif not assignee_id:
+        elif not assignee_id and (not review or "assignee_id" in changes or "status" in changes):
             # Legacy assigned tickets must be mapped to an engineer by an admin.
             raise WorkflowError(f"{new_status} tickets require an engineer account")
         if "priority" in changes:
             changes["due_at"] = deadline(current["created_at"], changes["priority"])
         changes = {k: v for k, v in changes.items() if current.get(k) != v}
-        if not changes:
+        if not changes and not review:
             return current
-        return self.repository.update(current, changes, user)
+        return self.repository.update(current, changes, user, review=review)
 
     def archive(self, ticket_id, user):
         if user["role"] != "admin":

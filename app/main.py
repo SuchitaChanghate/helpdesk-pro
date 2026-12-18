@@ -14,8 +14,9 @@ from app.attachments import (AttachmentRepository, AttachmentNotFound, Attachmen
                              MAX_FILE_BYTES, content_disposition, validate_filename)
 from app.repository import Conflict, TicketRepository
 from app.notifications import NotificationRepository
+from app.triage import SkillRepository, EngineerNotFound, prediction_for
 from app.schemas import (Activity, Comment, CommentCreate, Login, Priority, Register, Role,
-                         Status, Summary, Ticket, TicketCreate, TicketList, TicketUpdate, User, UserCreate, NotificationList, Attachment)
+                         Status, Summary, Ticket, TicketCreate, TicketList, TicketUpdate, User, UserCreate, NotificationList, Attachment, Category, SkillsUpdate, EngineerSkills, TriageReview, TriageResult)
 from app.security import AccountExists, AuthRepository, COOKIE_NAME, SESSION_HOURS
 from app.service import Forbidden, TicketNotFound, TicketService, WorkflowError
 
@@ -27,6 +28,7 @@ def create_app(db_path=None):
     repository = TicketRepository(database)
     notifications = NotificationRepository(database)
     attachments = AttachmentRepository(database)
+    skills = SkillRepository(database)
     service = TicketService(repository)
     auth = AuthRepository(database)
     secure_cookie = os.getenv("HELPDESK_SECURE_COOKIE", "0") == "1"
@@ -36,13 +38,13 @@ def create_app(db_path=None):
         database.initialize()
         yield
 
-    app = FastAPI(title="HelpDesk Pro", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="HelpDesk Pro", version="0.5.0", lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     for error, code in [(TicketNotFound, 404), (WorkflowError, 409), (Conflict, 409),
                         (Forbidden, 403), (AccountExists, 409), (AttachmentNotFound, 404),
                         (AttachmentDenied, 403), (InvalidAttachment, 422), (AttachmentTooLarge, 413),
-                        (AttachmentQuota, 409), (AttachmentCorrupt, 500)]:
+                        (AttachmentQuota, 409), (AttachmentCorrupt, 500), (EngineerNotFound, 404)]:
         def handler_factory(status_code):
             async def handler(request, exc):
                 return JSONResponse(status_code=status_code, content={"detail": str(exc)})
@@ -80,7 +82,7 @@ def create_app(db_path=None):
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "version": "0.4.0"}
+        return {"status": "ok", "version": "0.5.0"}
 
     @app.post("/api/auth/register", response_model=User, status_code=201, dependencies=[Depends(csrf)])
     def register(data: Register):
@@ -115,6 +117,14 @@ def create_app(db_path=None):
     def add_user(data: UserCreate, user=Depends(admin)):
         return auth.create_user(data.name, data.email, data.password, data.role.value)
 
+    @app.get("/api/engineers/skills", response_model=list[EngineerSkills])
+    def list_skills(user=Depends(admin)):
+        return skills.list()
+
+    @app.put("/api/engineers/{engineer_id}/skills", response_model=EngineerSkills, dependencies=[Depends(csrf)])
+    def update_skills(engineer_id: int, data: SkillsUpdate, user=Depends(admin)):
+        return skills.replace(engineer_id, [category.value for category in data.skills])
+
     @app.get("/api/notifications", response_model=NotificationList)
     def inbox(unread: bool = False, limit: int = Query(default=30, ge=1, le=100),
               offset: int = Query(default=0, ge=0), user=Depends(current_user)):
@@ -138,10 +148,11 @@ def create_app(db_path=None):
     def list_tickets(status: Status | None = None, priority: Priority | None = None,
                      search: str | None = Query(default=None, max_length=120),
                      limit: int = Query(default=100, ge=1, le=100), offset: int = Query(default=0, ge=0),
-                     archived: bool = False, overdue: bool = False, user=Depends(current_user)):
+                     archived: bool = False, overdue: bool = False, category: Category | None = None,
+                     user=Depends(current_user)):
         if archived and user["role"] != "admin":
             raise HTTPException(403, "Administrator access required")
-        return repository.list(user, status, priority, search, limit, offset, archived, overdue)
+        return repository.list(user, status, priority, search, limit, offset, archived, overdue, category)
 
     @app.post("/api/tickets", response_model=Ticket, status_code=201, dependencies=[Depends(csrf)])
     def create_ticket(data: TicketCreate, user=Depends(current_user)):
@@ -150,6 +161,23 @@ def create_app(db_path=None):
     @app.get("/api/tickets/{ticket_id}", response_model=Ticket)
     def get_ticket(ticket_id: int, user=Depends(current_user)):
         return service.get(ticket_id, user, include_archived=True)
+
+    @app.get("/api/tickets/{ticket_id}/triage", response_model=TriageResult)
+    def ticket_triage(ticket_id: int, category: Category | None = None, user=Depends(current_user)):
+        ticket = service.get(ticket_id, user, include_archived=True)
+        prediction = prediction_for(ticket)
+        ranking = category.value if category and user["role"] == "admin" else (
+            ticket["category"] if ticket["triage_reviewed_at"] else prediction["predicted_category"])
+        recommendations = skills.recommend(ranking) if (
+            user["role"] == "admin" and not ticket["archived"] and ticket["status"] in {"Open", "Assigned", "In Progress"}
+        ) else []
+        return {**prediction, "category": ticket["category"], "triage_reviewed_at": ticket["triage_reviewed_at"],
+                "triage_reviewed_by": ticket["triage_reviewed_by"], "ranking_category": ranking,
+                "recommendations": recommendations}
+
+    @app.post("/api/tickets/{ticket_id}/triage/review", response_model=Ticket, dependencies=[Depends(csrf)])
+    def review_triage(ticket_id: int, data: TriageReview, user=Depends(admin)):
+        return service.update(ticket_id, data, user, review=True)
 
     @app.patch("/api/tickets/{ticket_id}", response_model=Ticket, dependencies=[Depends(csrf)])
     def update_ticket(ticket_id: int, data: TicketUpdate, user=Depends(current_user)):

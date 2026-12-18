@@ -11,6 +11,15 @@ class Priority(str, Enum):
     CRITICAL = "Critical"
 
 
+class Category(str, Enum):
+    HARDWARE = "Hardware"
+    NETWORK = "Network"
+    SOFTWARE = "Software"
+    ACCESS = "Access"
+    SECURITY = "Security"
+    OTHER = "Other"
+
+
 class Status(str, Enum):
     OPEN = "Open"
     ASSIGNED = "Assigned"
@@ -84,7 +93,11 @@ class TicketUpdate(BaseModel):
 
 
 class Ticket(TicketCreate):
+    # Public response intentionally omits internal prediction storage fields.
+    model_config = ConfigDict(extra="ignore")
     id: int
+    category: Category
+    triage_reviewed_at: str | None
     employee: str
     created_by: int | None
     status: Status
@@ -157,3 +170,44 @@ class Attachment(BaseModel):
     uploaded_by: int
     uploader: str
     created_at: str
+
+
+class SkillsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    skills: list[Category] = Field(max_length=6)
+
+
+class EngineerSkills(BaseModel):
+    id: int
+    name: str
+    active_tickets: int = Field(ge=0)
+    skills: list[Category]
+
+
+class EngineerRecommendation(BaseModel):
+    id: int
+    name: str
+    active_tickets: int = Field(ge=0)
+    matched_skill: Category
+
+
+class TriageReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=1)
+    category: Category
+    priority: Priority | None = None
+    assignee_id: int | None = Field(default=None, ge=1)
+
+
+class TriageResult(BaseModel):
+    category: Category
+    predicted_category: Category
+    model_score: float = Field(ge=0, le=1)
+    suggested_priority: Priority
+    category_reason: str
+    priority_reason: str
+    triage_model: str
+    triage_reviewed_at: str | None
+    triage_reviewed_by: int | None
+    ranking_category: Category
+    recommendations: list[EngineerRecommendation]

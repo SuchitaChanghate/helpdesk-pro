@@ -3,6 +3,7 @@ const form = $("ticket-form"), filters = $("filters"), dialog = $("editor");
 const pageSize = 20;
 let page = 0, total = 0, editing = null, user = null, registering = false;
 let inboxPage = 0, inboxTotal = 0, badgeBusy = false, inboxRequest = 0;
+let engineerSkills=[], triageData=null, recommendationRequest=0;
 const transitions = {"Open":["Assigned"],"Assigned":["Open","In Progress"],"In Progress":["Assigned","Resolved"],"Resolved":["In Progress","Closed"],"Closed":["Open"]};
 
 async function request(path, options = {}) {
@@ -61,7 +62,7 @@ function renderTickets(items) {
   const body=$("ticket-rows");body.replaceChildren();$("empty").hidden=items.length>0;
   for(const ticket of items){
     const row=body.insertRow();
-    cell(row,"#"+ticket.id);cell(row,ticket.title);cell(row,ticket.employee);cell(row,badge(ticket.priority));
+    cell(row,"#"+ticket.id);cell(row,ticket.title);cell(row,ticket.employee);cell(row,ticket.category);cell(row,badge(ticket.priority));
     cell(row,badge(ticket.status));cell(row,ticket.assignee||"Unassigned");
     const overdue=!["Resolved","Closed"].includes(ticket.status)&&new Date(ticket.due_at)<new Date();
     const deadline=cell(row,date(ticket.due_at)); if(overdue&&!ticket.archived)deadline.className="sla-overdue";
@@ -88,13 +89,45 @@ function selectScreen(name) {
   }
 }
 function showTickets(){ selectScreen("tickets"); load(); }
-async function showUsers(){
+function renderSkillEditor(preferredId=null) {
+  const select=$("skill-engineer"), previous=preferredId||select.value;
+  select.replaceChildren(...engineerSkills.map(member=>new Option(member.name,member.id)));
+  if(previous&&engineerSkills.some(member=>String(member.id)===String(previous)))select.value=previous;
+  updateSkillChecks();
+}
+function updateSkillChecks(){
+  const member=engineerSkills.find(item=>String(item.id)===$("skill-engineer").value);
+  $("skill-engineer").disabled=!member;$("save-skills").disabled=!member;
+  for(const check of $("skills-form").querySelectorAll("input[name=skills]")){
+    check.checked=Boolean(member?.skills.includes(check.value));check.disabled=!member;
+  }
+  $("skill-workload").textContent=member?`${member.active_tickets} active ticket(s)`:"Create an engineer account first.";
+}
+$("skill-engineer").onchange=()=>{$("skill-message").textContent="";updateSkillChecks();};
+$("skills-form").onsubmit=async e=>{
+  e.preventDefault();const engineerId=Number($("skill-engineer").value);
+  if(!engineerId)return;
+  $("save-skills").disabled=true;
+  try{
+    const chosen=[...$("skills-form").querySelectorAll("input[name=skills]:checked")].map(el=>el.value);
+    await request(`/api/engineers/${engineerId}/skills`,{method:"PUT",body:JSON.stringify({skills:chosen})});
+    $("skill-message").textContent="Engineer skills saved.";await showUsers(engineerId);
+  }catch(err){$("skill-message").textContent=err.message;}finally{$("save-skills").disabled=false;}
+};
+async function showUsers(preferredId=null){
   selectScreen("users");
-  try{const users=await request("/api/users"), rows=$("user-rows");rows.replaceChildren();
-    for(const member of users){const row=rows.insertRow();cell(row,member.name);cell(row,member.email);cell(row,badge(member.role));}
+  try{const [users,profiles]=await Promise.all([request("/api/users"),request("/api/engineers/skills")]);
+    engineerSkills=profiles;
+    const rows=$("user-rows");rows.replaceChildren();
+    for(const member of users){
+      const row=rows.insertRow(), profile=profiles.find(item=>item.id===member.id);
+      cell(row,member.name);cell(row,member.email);cell(row,badge(member.role));
+      cell(row,profile?(profile.skills.join(", ")||"Not configured"):"—");
+    }
+    renderSkillEditor(preferredId);
   }catch(e){$("user-message").textContent=e.message;}
 }
-$("nav-tickets").onclick=showTickets;$("nav-users").onclick=showUsers;
+$("nav-tickets").onclick=showTickets;$("nav-users").onclick=()=>showUsers();
 $("user-form").onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector("button");button.disabled=true;try{
   await post("/api/users",Object.fromEntries(new FormData(e.target))); e.target.reset();$("user-message").textContent="Account created.";await showUsers();
 }catch(err){$("user-message").textContent=err.message;}finally{button.disabled=false;}};
@@ -152,12 +185,65 @@ function renderAttachments(items){
     row.append(type,copy,actions);list.append(row);
   }
 }
+function renderRecommendations(data){
+  const select=$("triage-form").elements.assignee_id;
+  select.replaceChildren(new Option("Keep current assignment",""),
+    ...data.recommendations.map(item=>new Option(`${item.name} · ${item.active_tickets} active ticket(s)`,item.id)));
+  const active=["Open","Assigned","In Progress"].includes(editing.status);
+  $("recommendation-label").hidden=!active;
+  $("recommendation-note").textContent=!active?"Assignments are available for active tickets only.":
+    data.recommendations.length?`Matched ${data.ranking_category} skills, ranked by active ticket count.`:
+      `No engineer has the ${data.ranking_category} skill configured. You can assign manually in the ticket form.`;
+}
+function renderTriage(data){
+  triageData=data;
+  $("current-category").textContent=data.category;
+  $("predicted-category").textContent=data.predicted_category;
+  $("suggested-priority").textContent=data.suggested_priority;
+  $("model-score").textContent=`Raw model score: ${Math.round(data.model_score*100)}% (not calibrated)`;
+  $("category-reason").textContent=data.category_reason;
+  $("priority-reason").textContent=data.priority_reason;
+  const state=$("triage-state");state.textContent=data.triage_reviewed_at?"Reviewed":"Review pending";
+  state.classList.toggle("reviewed",Boolean(data.triage_reviewed_at));
+  $("triage-form").hidden=user.role!=="admin"||editing.archived;
+  if(!$("triage-form").hidden){
+    $("triage-form").elements.category.value=data.triage_reviewed_at?data.category:data.predicted_category;
+    $("triage-form").elements.priority.value=editing.priority;
+    renderRecommendations(data);
+  }
+}
+$("triage-form").elements.category.onchange=async()=>{
+  const id=editing?.id, sequence=++recommendationRequest, category=$("triage-form").elements.category.value;
+  if(!id)return;
+  const input=$("triage-form").elements.assignee_id;
+  input.disabled=true;input.replaceChildren(new Option("Keep current assignment",""));$("recommendation-note").textContent="Matching engineer skills…";
+  try{
+    const data=await request(`/api/tickets/${id}/triage?category=${encodeURIComponent(category)}`);
+    if(sequence===recommendationRequest&&editing?.id===id)renderRecommendations(data);
+  }catch(err){if(sequence===recommendationRequest)$("triage-message").textContent=err.message;}
+  finally{if(sequence===recommendationRequest)input.disabled=false;}
+};
+$("use-suggested-priority").onclick=()=>{if(triageData)$("triage-form").elements.priority.value=triageData.suggested_priority;};
+$("triage-form").onsubmit=async e=>{
+  e.preventDefault();
+  if(!editing||user.role!=="admin")return;
+  if(hasUnsavedChanges()){$("triage-message").textContent="Save ticket edits before confirming triage.";return;}
+  const data=e.target.elements, id=editing.id, button=e.target.querySelector("button[type=submit]");
+  const payload={version:editing.version,category:data.category.value};
+  if(data.priority.value!==editing.priority)payload.priority=data.priority.value;
+  if(data.assignee_id.value&&!$("recommendation-label").hidden)payload.assignee_id=Number(data.assignee_id.value);
+  button.disabled=true;
+  try{
+    await post(`/api/tickets/${id}/triage/review`,payload);
+    dialog.close();await openEditor(id);$("triage-message").textContent="Triage reviewed.";await load();
+  }catch(err){$("triage-message").textContent=err.message;}finally{button.disabled=false;}
+};
 async function refreshDiscussion(id) {
-  const [comments,activity,attachments]=await Promise.all([request(`/api/tickets/${id}/comments`),request(`/api/tickets/${id}/activity`),request(`/api/tickets/${id}/attachments`)]);
-  renderTimeline($("comments"),comments,"author","body");renderTimeline($("activity"),activity,"actor","detail");renderAttachments(attachments);
+  const [comments,activity,attachments,triage]=await Promise.all([request(`/api/tickets/${id}/comments`),request(`/api/tickets/${id}/activity`),request(`/api/tickets/${id}/attachments`),request(`/api/tickets/${id}/triage`)]);
+  renderTimeline($("comments"),comments,"author","body");renderTimeline($("activity"),activity,"actor","detail");renderAttachments(attachments);renderTriage(triage);
 }
 async function openEditor(id=null){
-  form.reset();editing=null;$("form-message").textContent="";$("attachment-form").reset();$("attachment-message").textContent="";
+  form.reset();editing=null;triageData=null;recommendationRequest++;$("triage-form").elements.assignee_id.disabled=false;$("triage-message").textContent="";$("form-message").textContent="";$("attachment-form").reset();$("attachment-message").textContent="";
   $("editor-title").textContent=id?"Ticket #"+id:"Create ticket";
   $("edit-only").hidden=!id;$("discussion").hidden=!id;$("archive-ticket").hidden=true;
   $("assignee-label").hidden=true;$("status-label").hidden=true;$("save").hidden=false;

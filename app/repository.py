@@ -2,6 +2,7 @@
 from app.migrations import deadline
 from app.security import now
 from app.notifications import ticket_created, ticket_updated, comment_added
+from app.triage import classify, prediction_for
 
 
 class Conflict(Exception):
@@ -27,12 +28,16 @@ class TicketRepository:
 
     def create(self, data, user):
         created = now()
+        prediction = classify(data["title"], data["description"])
         with self.database.connection() as db:
             row = db.execute("""INSERT INTO tickets
-                (employee,title,description,priority,status,created_at,updated_at,created_by,due_at)
-                VALUES (?,?,?,?,'Open',?,?,?,?) RETURNING *""",
+                (employee,title,description,priority,status,created_at,updated_at,created_by,due_at,
+                category,predicted_category,model_score,suggested_priority,category_reason,priority_reason,triage_model)
+                VALUES (?,?,?,?,'Open',?,?,?,?,?,?,?,?,?,?,?) RETURNING *""",
                 (user["name"], data["title"], data["description"], data["priority"], created, created,
-                 user["id"], deadline(created, data["priority"]))).fetchone()
+                 user["id"], deadline(created, data["priority"]), prediction["predicted_category"],
+                 prediction["predicted_category"], prediction["model_score"], prediction["suggested_priority"],
+                 prediction["category_reason"], prediction["priority_reason"], prediction["triage_model"])).fetchone()
             self.activity(db, row["id"], user, "Created", "Ticket created")
             ticket_created(db, row, user)
             return dict(row)
@@ -44,7 +49,7 @@ class TicketRepository:
             row = db.execute(f"SELECT * FROM tickets WHERE id=? AND {scope}{archive}", [ticket_id, *params]).fetchone()
             return dict(row) if row else None
 
-    def list(self, user, status=None, priority=None, search=None, limit=100, offset=0, archived=False, overdue=False):
+    def list(self, user, status=None, priority=None, search=None, limit=100, offset=0, archived=False, overdue=False, category=None):
         scope, params = visibility(user)
         conditions = [scope, "archived=?"]
         params.append(int(archived and user["role"] == "admin"))
@@ -54,6 +59,9 @@ class TicketRepository:
         if priority:
             conditions.append("priority=?")
             params.append(priority)
+        if category:
+            conditions.append("category=?")
+            params.append(category)
         if overdue:
             conditions.append("due_at<? AND status NOT IN ('Resolved','Closed')")
             params.append(now())
@@ -67,10 +75,19 @@ class TicketRepository:
                               [*params, limit, offset]).fetchall()
         return {"items": [dict(row) for row in rows], "total": total}
 
-    def update(self, ticket, changes, user):
-        allowed = {"title", "description", "priority", "status", "assignee_id", "assignee", "due_at"}
-        if not changes or not set(changes) <= allowed:
+    def update(self, ticket, changes, user, review=False):
+        allowed = {"title", "description", "priority", "status", "assignee_id", "assignee", "due_at", "category"}
+        if (not changes and not review) or not set(changes) <= allowed:
             raise ValueError("Invalid update fields")
+        changes = dict(changes)
+        if {"title", "description"} & changes.keys():
+            # Text edits refresh suggestions but preserve the current category until review.
+            changes.update(classify(changes.get("title", ticket["title"]), changes.get("description", ticket["description"])))
+            changes.update(triage_reviewed_at=None, triage_reviewed_by=None)
+        if review:
+            if ticket.get("predicted_category") is None:
+                changes.update(prediction_for(ticket))
+            changes.update(triage_reviewed_at=now(), triage_reviewed_by=user["id"])
         assignments = ", ".join(f"{key}=?" for key in changes)
         with self.database.connection() as db:
             row = db.execute(f"""UPDATE tickets SET {assignments}, updated_at=?, version=version+1
@@ -80,11 +97,14 @@ class TicketRepository:
                 raise Conflict("Ticket changed. Reload and try again.")
             details = []
             for key, value in changes.items():
-                if key in {"status", "priority", "assignee"}:
+                if key in {"status", "priority", "assignee", "category"}:
                     details.append(f"{key}: {ticket.get(key) or '—'} → {value or '—'}")
                 elif key in {"title", "description"}:
                     details.append(f"{key} updated")
-            self.activity(db, ticket["id"], user, "Updated", "; ".join(details) or "Ticket updated")
+            if review:
+                details.insert(0, f"Category confirmed: {row['category']}")
+            self.activity(db, ticket["id"], user, "Triage reviewed" if review else "Updated",
+                          "; ".join(details) or "Ticket updated")
             ticket_updated(db, ticket, row, user)
             return dict(row)
 
