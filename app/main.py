@@ -6,12 +6,16 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from app.database import Database
+from app.attachments import (AttachmentRepository, AttachmentNotFound, AttachmentDenied,
+                             InvalidAttachment, AttachmentTooLarge, AttachmentQuota, AttachmentCorrupt,
+                             MAX_FILE_BYTES, content_disposition, validate_filename)
 from app.repository import Conflict, TicketRepository
 from app.notifications import NotificationRepository
 from app.schemas import (Activity, Comment, CommentCreate, Login, Priority, Register, Role,
-                         Status, Summary, Ticket, TicketCreate, TicketList, TicketUpdate, User, UserCreate, NotificationList)
+                         Status, Summary, Ticket, TicketCreate, TicketList, TicketUpdate, User, UserCreate, NotificationList, Attachment)
 from app.security import AccountExists, AuthRepository, COOKIE_NAME, SESSION_HOURS
 from app.service import Forbidden, TicketNotFound, TicketService, WorkflowError
 
@@ -22,6 +26,7 @@ def create_app(db_path=None):
     database = Database(db_path)
     repository = TicketRepository(database)
     notifications = NotificationRepository(database)
+    attachments = AttachmentRepository(database)
     service = TicketService(repository)
     auth = AuthRepository(database)
     secure_cookie = os.getenv("HELPDESK_SECURE_COOKIE", "0") == "1"
@@ -31,11 +36,13 @@ def create_app(db_path=None):
         database.initialize()
         yield
 
-    app = FastAPI(title="HelpDesk Pro", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="HelpDesk Pro", version="0.4.0", lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     for error, code in [(TicketNotFound, 404), (WorkflowError, 409), (Conflict, 409),
-                        (Forbidden, 403), (AccountExists, 409)]:
+                        (Forbidden, 403), (AccountExists, 409), (AttachmentNotFound, 404),
+                        (AttachmentDenied, 403), (InvalidAttachment, 422), (AttachmentTooLarge, 413),
+                        (AttachmentQuota, 409), (AttachmentCorrupt, 500)]:
         def handler_factory(status_code):
             async def handler(request, exc):
                 return JSONResponse(status_code=status_code, content={"detail": str(exc)})
@@ -73,7 +80,7 @@ def create_app(db_path=None):
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "version": "0.3.0"}
+        return {"status": "ok", "version": "0.4.0"}
 
     @app.post("/api/auth/register", response_model=User, status_code=201, dependencies=[Depends(csrf)])
     def register(data: Register):
@@ -161,6 +168,50 @@ def create_app(db_path=None):
     @app.post("/api/tickets/{ticket_id}/comments", response_model=Comment, status_code=201, dependencies=[Depends(csrf)])
     def add_comment(ticket_id: int, data: CommentCreate, user=Depends(current_user)):
         return repository.add_comment(service.get(ticket_id, user), data.body, user)
+
+    @app.get("/api/tickets/{ticket_id}/attachments", response_model=list[Attachment])
+    def list_attachments(ticket_id: int, user=Depends(current_user)):
+        return attachments.list(ticket_id, user)
+
+    @app.post("/api/tickets/{ticket_id}/attachments", response_model=Attachment, status_code=201,
+              dependencies=[Depends(csrf)], openapi_extra={"requestBody": {"required": True,
+              "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}})
+    async def add_attachment(ticket_id: int, request: Request,
+                             filename: str = Query(min_length=1, max_length=120), user=Depends(current_user)):
+        # Authorize before reading the body, then recheck access in the storage transaction.
+        await run_in_threadpool(service.get, ticket_id, user)
+        validate_filename(filename)
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/octet-stream":
+            raise HTTPException(415, "Upload the file as application/octet-stream.")
+        length = request.headers.get("content-length")
+        if length is not None:
+            try:
+                size = int(length)
+                if size < 0:
+                    raise ValueError()
+            except ValueError:
+                raise HTTPException(400, "Invalid Content-Length.")
+            if size > MAX_FILE_BYTES:
+                raise AttachmentTooLarge("Each file must be 5 MB or smaller.")
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > MAX_FILE_BYTES:
+                raise AttachmentTooLarge("Each file must be 5 MB or smaller.")
+            body.extend(chunk)
+        return await run_in_threadpool(attachments.add, ticket_id, user, filename, bytes(body))
+
+    @app.get("/api/tickets/{ticket_id}/attachments/{attachment_id}/download",
+             response_class=Response, responses={200: {"content": {"application/octet-stream": {}}}})
+    def download_attachment(ticket_id: int, attachment_id: int, user=Depends(current_user)):
+        name, content = attachments.download(ticket_id, attachment_id, user)
+        return Response(content, media_type="application/octet-stream",
+                        headers={"Content-Disposition": content_disposition(name)})
+
+    @app.delete("/api/tickets/{ticket_id}/attachments/{attachment_id}",
+                status_code=204, dependencies=[Depends(csrf)])
+    def remove_attachment(ticket_id: int, attachment_id: int, user=Depends(current_user)):
+        attachments.remove(ticket_id, attachment_id, user)
+        return Response(status_code=204)
 
     @app.get("/api/tickets/{ticket_id}/activity", response_model=list[Activity])
     def history(ticket_id: int, user=Depends(current_user)):

@@ -68,7 +68,18 @@ def migrate(db):
         id {pk}, ticket_id INTEGER NOT NULL REFERENCES tickets(id),
         due_at TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(ticket_id,due_at)
     )""")
+    binary_type = "BYTEA" if db.postgres else "BLOB"
+    db.execute(f"""CREATE TABLE IF NOT EXISTS attachments (
+        id {pk}, ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+        filename TEXT NOT NULL, media_type TEXT NOT NULL, size_bytes INTEGER NOT NULL CHECK(size_bytes>0),
+        sha256 TEXT NOT NULL, content {binary_type},
+        uploaded_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+        deleted_at TEXT, deleted_by INTEGER REFERENCES users(id),
+        CHECK((deleted_at IS NULL AND content IS NOT NULL AND deleted_by IS NULL)
+            OR (deleted_at IS NOT NULL AND content IS NULL AND deleted_by IS NOT NULL))
+    )""")
     for sql in [
+        "CREATE INDEX IF NOT EXISTS idx_attachments_ticket ON attachments(ticket_id,deleted_at)",
         "CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id,read_at)",
         "CREATE INDEX IF NOT EXISTS idx_notification_outbox ON notifications(email_state,next_attempt_at)",
         "CREATE INDEX IF NOT EXISTS idx_tickets_due ON tickets(archived,due_at)",

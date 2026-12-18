@@ -51,6 +51,16 @@ class PostgresTests(unittest.TestCase):
             self.assertEqual(repo.escalate_overdue(), 1)
             self.assertEqual(repo.escalate_overdue(), 0)
             self.assertEqual(repo.list(engineer["id"])["items"][0]["kind"], "sla")
+            upload = client.post(url+"/attachments", params={"filename":"ci-error.log"},
+                                 content=b"PostgreSQL binary attachment",
+                                 headers={"Content-Type":"application/octet-stream"})
+            self.assertEqual(upload.status_code,201,upload.text)
+            attachment=upload.json()
+            self.assertEqual(client.get(url+"/attachments").json()[0]["id"],attachment["id"])
+            self.assertEqual(client.get(url+f"/attachments/{attachment['id']}/download").content,
+                             b"PostgreSQL binary attachment")
+            self.assertEqual(client.delete(url+f"/attachments/{attachment['id']}").status_code,204)
+            self.assertEqual(client.get(url+"/attachments").json(),[])
             self.assertEqual(client.delete(url).status_code,204)
             self.assertTrue(client.get(url).json()["archived"])
             self.assertEqual(client.post("/api/auth/logout").status_code,204)

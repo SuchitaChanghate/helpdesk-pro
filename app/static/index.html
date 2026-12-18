@@ -102,6 +102,16 @@
       <div class="dialog-actions"><button type="button" id="archive-ticket" class="danger" hidden>Archive ticket</button><button type="submit" class="primary" id="save">Save ticket</button></div>
     </form>
     <section id="discussion" hidden>
+      <div class="dialog-section">
+        <div class="attachment-heading"><h3>Attachments</h3><span id="attachment-usage" class="muted"></span></div>
+        <div id="attachments"></div>
+        <form id="attachment-form">
+          <label for="attachment-file">Attach a screenshot, document or log</label>
+          <div class="attachment-upload"><input id="attachment-file" type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.log,.csv" required><button class="primary" type="submit">Upload file</button></div>
+          <small class="muted">PNG, JPG, PDF, TXT, LOG or CSV · Up to 5 MB each</small>
+        </form>
+        <p id="attachment-message" class="form-message" role="status"></p>
+      </div>
       <div class="dialog-section"><h3>Comments</h3><div id="comments"></div>
         <form id="comment-form"><label>Add comment<textarea name="body" rows="2" required maxlength="2000"></textarea></label><button type="submit">Post comment</button></form>
       </div>

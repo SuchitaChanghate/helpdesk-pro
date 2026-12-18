@@ -31,3 +31,16 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt -r requirements-postgres.txt
       - run: python -m unittest discover -v
       - run: node --check app/static/app.js
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-browser.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m unittest tests.test_browser -v
+        env:
+          HELPDESK_RUN_BROWSER_TESTS: "1"

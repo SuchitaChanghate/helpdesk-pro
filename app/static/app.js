@@ -116,12 +116,48 @@ function hasUnsavedChanges() {
   if (!$("assignee-label").hidden && (Number(form.elements.assignee_id.value)||null) !== editing.assignee_id) return true;
   return false;
 }
+function fileSize(bytes) {
+  if(bytes<1024)return bytes+" B";
+  if(bytes<1024*1024)return (bytes/1024).toFixed(1)+" KB";
+  return (bytes/(1024*1024)).toFixed(1)+" MB";
+}
+function renderAttachments(items){
+  const list=$("attachments");list.replaceChildren();
+  $("attachment-usage").textContent=`${items.length}/10 files · ${fileSize(items.reduce((sum,item)=>sum+item.size_bytes,0))} / 25 MB`;
+  if(!items.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No attachments yet.";list.append(empty);}
+  for(const item of items){
+    const row=document.createElement("div");row.className="attachment-row";
+    const type=document.createElement("span");type.className="file-icon";type.textContent=item.filename.split(".").pop().toUpperCase();
+    const copy=document.createElement("div");copy.className="attachment-copy";
+    const name=document.createElement("strong");name.textContent=item.filename;
+    const info=document.createElement("small");info.textContent=`${fileSize(item.size_bytes)} · ${item.uploader} · ${date(item.created_at)}`;
+    copy.append(name,info);
+    const actions=document.createElement("div");actions.className="attachment-actions";
+    const download=document.createElement("a");download.className="attachment-link";
+    download.href=`/api/tickets/${item.ticket_id}/attachments/${item.id}/download`;download.download=item.filename;download.textContent="Download";
+    actions.append(download);
+    if(!editing.archived&&(user.role==="admin"||item.uploaded_by===user.id)){
+      const remove=document.createElement("button");remove.type="button";remove.className="danger";remove.textContent="Remove";
+      remove.onclick=async()=>{
+        if(hasUnsavedChanges()){ $("attachment-message").textContent="Save your ticket changes before removing a file.";return; }
+        if(!confirm("Remove "+item.filename+"? Its activity history will remain."))return;
+        const ticketId=editing.id, account=user;remove.disabled=true;
+        try{await request(`/api/tickets/${ticketId}/attachments/${item.id}`,{method:"DELETE"});
+          if(user===account&&editing?.id===ticketId&&dialog.open){dialog.close();await openEditor(ticketId);$("attachment-message").textContent="Attachment removed.";}
+          await load();
+        }catch(e){$("attachment-message").textContent=e.message;}finally{remove.disabled=false;}
+      };
+      actions.append(remove);
+    }
+    row.append(type,copy,actions);list.append(row);
+  }
+}
 async function refreshDiscussion(id) {
-  const [comments,activity]=await Promise.all([request(`/api/tickets/${id}/comments`),request(`/api/tickets/${id}/activity`)]);
-  renderTimeline($("comments"),comments,"author","body");renderTimeline($("activity"),activity,"actor","detail");
+  const [comments,activity,attachments]=await Promise.all([request(`/api/tickets/${id}/comments`),request(`/api/tickets/${id}/activity`),request(`/api/tickets/${id}/attachments`)]);
+  renderTimeline($("comments"),comments,"author","body");renderTimeline($("activity"),activity,"actor","detail");renderAttachments(attachments);
 }
 async function openEditor(id=null){
-  form.reset();editing=null;$("form-message").textContent="";
+  form.reset();editing=null;$("form-message").textContent="";$("attachment-form").reset();$("attachment-message").textContent="";
   $("editor-title").textContent=id?"Ticket #"+id:"Create ticket";
   $("edit-only").hidden=!id;$("discussion").hidden=!id;$("archive-ticket").hidden=true;
   $("assignee-label").hidden=true;$("status-label").hidden=true;$("save").hidden=false;
@@ -145,7 +181,7 @@ async function openEditor(id=null){
       form.elements.status.replaceChildren(new Option(t.status,t.status),...allowed.map(s=>new Option(s,s)));
       $("archive-ticket").hidden=!(isAdmin&&!t.archived);
       $("save").hidden=!(canEdit||canStatus||(isAdmin&&!t.archived));
-      $("comment-form").hidden=t.archived;
+      $("comment-form").hidden=t.archived;$("attachment-form").hidden=t.archived;
       await refreshDiscussion(id);
     }
     dialog.showModal();
@@ -180,6 +216,22 @@ $("comment-form").onsubmit=async e=>{
     await openEditor(id);
     await load();
   }catch(err){$("form-message").textContent=err.message;}finally{button.disabled=false;}
+};
+$("attachment-form").onsubmit=async e=>{
+  e.preventDefault();
+  if(!editing||editing.archived)return;
+  if(hasUnsavedChanges()){ $("attachment-message").textContent="Save your ticket changes before uploading a file.";return; }
+  const file=$("attachment-file").files[0];
+  if(!file)return;
+  if(file.size>5*1024*1024){ $("attachment-message").textContent="Each file must be 5 MB or smaller.";return; }
+  const id=editing.id, account=user, button=e.target.querySelector("button");
+  button.disabled=true;$("attachment-message").textContent="Uploading…";
+  try{
+    await request(`/api/tickets/${id}/attachments?filename=${encodeURIComponent(file.name)}`,
+                  {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file});
+    if(user===account&&editing?.id===id&&dialog.open){dialog.close();await openEditor(id);$("attachment-message").textContent="Attachment uploaded.";}
+    await load();
+  }catch(err){$("attachment-message").textContent=err.message;}finally{button.disabled=false;}
 };
 $("archive-ticket").onclick=async()=>{
   if(!editing||!confirm(`Archive ticket #${editing.id}? Its history will be retained.`))return;

@@ -145,3 +145,15 @@ class NotificationList(BaseModel):
     items: list[Notification]
     total: int = Field(ge=0)
     unread: int = Field(ge=0)
+
+
+class Attachment(BaseModel):
+    id: int
+    ticket_id: int
+    filename: str
+    media_type: str
+    size_bytes: int = Field(gt=0)
+    sha256: str
+    uploaded_by: int
+    uploader: str
+    created_at: str

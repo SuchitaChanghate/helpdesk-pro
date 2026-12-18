@@ -1,6 +1,6 @@
-# HelpDesk Pro — Service Desk Automation (v0.3)
+# HelpDesk Pro — Ticket Attachments (v0.4)
 
-A Python-first service desk application for learning real backend development. Includes accounts, role-based permissions, ticket comments, audit history, SQLite/PostgreSQL, automated notifications, SLA escalation and CI checks.
+A Python-first service desk application for learning real backend development. Includes accounts, role-based permissions, ticket comments, audit history, SQLite/PostgreSQL, automated notifications, SLA escalation, file attachments and CI checks.
 
 ## Run locally on Windows
 
@@ -77,6 +77,19 @@ Use your provider's actual values; never commit SMTP passwords. If the provider 
 
 
 
+## Ticket attachments
+
+Open an existing ticket from the dashboard and use **Attachments** to upload screenshots, error logs, or supporting documents. You can download files only when you can access the ticket. The uploader or an administrator can remove an attachment; archived tickets are read-only and available to administrators.
+
+- Allowed extensions: PNG, JPG/JPEG, PDF, UTF-8 TXT, LOG and CSV. Extension, signature/basic content and filename checks reject common invalid uploads.
+- Each file: 5 MiB maximum. Each ticket: up to 10 active files and 25 MiB total.
+- SQLite BLOB / PostgreSQL BYTEA storage keeps the bytes and metadata in one transaction with ticket version, history and notifications. Files are not exposed through a public URL; protected downloads use a forced attachment response.
+- SHA-256 checks the stored bytes on download. Removing an attachment clears its active binary data but preserves metadata and audit history; database pages and backups may retain earlier bytes.
+
+The upload endpoint accepts a raw binary body rather than multipart. In Swagger, send the filename as a query parameter, choose the file for the octet-stream request body, and set `X-Helpdesk-Request: 1`. The browser dashboard does this automatically.
+
+These checks are not malware scanning or complete document validation. Treat uploaded files as untrusted, and use only test data. A production deployment needs antivirus/content scanning, request and storage rate limits, retention policies and reviewed object storage for larger files. See the [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
+
 ## Database
 
 SQLite is the default. The existing v0.1 database is upgraded in place on startup, retaining old ticket data. **Back up helpdesk.db before upgrading.** Legacy tickets without accounts remain available to an admin; legacy names are preserved, and a real engineer account must be selected before continuing an assigned ticket's workflow. This is a schema migration, not a data transfer from SQLite into PostgreSQL.
@@ -112,6 +125,9 @@ For write requests in Swagger, enter `1` in the `X-Helpdesk-Request` header. Log
 | GET / PATCH / DELETE | /api/tickets/{id} | Read, update, archive |
 | GET / POST | /api/tickets/{id}/comments | Discussion |
 | GET | /api/tickets/{id}/activity | Audit history |
+| GET / POST | /api/tickets/{id}/attachments | List and upload file |
+| GET | /api/tickets/{id}/attachments/{attachment_id}/download | Permission-checked download |
+| DELETE | /api/tickets/{id}/attachments/{attachment_id} | Remove attachment |
 | GET | /api/summary | Role-scoped dashboard metrics |
 | GET | /api/notifications | Current user's inbox and unread count |
 | POST | /api/notifications/{id}/read | Mark a notification read |
@@ -133,6 +149,7 @@ app/
   manage.py       Administrator bootstrap command
   notifications.py Durable inbox, SLA events and email outbox
   worker.py       Periodic SLA scan, SMTP delivery and retries
+  attachments.py  Binary upload, file validation, private storage and quotas
   static/         Browser dashboard, login and team management
 tests/            SQLite API and migration tests, optional PostgreSQL smoke test
 .github/workflows/ci.yml   Automated CI checks
@@ -146,3 +163,14 @@ python -m unittest discover -v
 ```
 
 SQLite tests use temporary databases. For the PostgreSQL smoke test, install PostgreSQL requirements and set `HELPDESK_TEST_POSTGRES_URL` to a **disposable test database**, never a live or personal database. The test creates test users, a ticket and history. GitHub Actions is configured for a disposable PostgreSQL service.
+
+### Browser test (optional)
+
+```powershell
+python -m pip install -r requirements-browser.txt
+python -m playwright install chromium
+$env:HELPDESK_RUN_BROWSER_TESTS = "1"
+python -m unittest tests.test_browser -v
+```
+
+Runs a local server against a temporary database, signs in, creates a ticket, uploads a file, downloads and compares its bytes, then removes it. CI runs this separately from the database tests.
