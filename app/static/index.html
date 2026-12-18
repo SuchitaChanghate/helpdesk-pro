@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HelpDesk Pro</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><span class="logo">H</span><span>HelpDesk <strong>Pro</strong></span></div>
+    <nav aria-label="Main">
+      <a class="selected" href="/">Tickets</a>
+      <a href="/docs" target="_blank" rel="noopener">API documentation ↗</a>
+    </nav>
+    <div class="aside-footer">IT Service Desk <small>Local development workspace</small></div>
+  </aside>
+  <main>
+    <header><div><p class="eyebrow">SERVICE OPERATIONS</p><h1>Ticket management</h1><p>Track and resolve employee IT requests.</p></div><button id="new-ticket" class="primary">+ New ticket</button></header>
+    <section class="metrics" aria-label="Ticket summary">
+      <article><small>Total tickets</small><strong id="total">—</strong></article>
+      <article><small>Open</small><strong id="open">—</strong></article>
+      <article><small>Active</small><strong id="active">—</strong></article>
+      <article><small>Resolved / closed</small><strong id="resolved">—</strong></article>
+      <article class="critical"><small>Unresolved critical</small><strong id="critical">—</strong></article>
+    </section>
+    <section class="panel">
+      <div class="panel-header"><h2>All tickets</h2><span id="count"></span></div>
+      <form class="filters" id="filters">
+        <label class="search"><span>Search</span><input name="search" placeholder="Search title, employee, engineer…"></label>
+        <label><span>Status</span><select name="status"><option value="">All statuses</option><option>Open</option><option>Assigned</option><option>In Progress</option><option>Resolved</option><option>Closed</option></select></label>
+        <label><span>Priority</span><select name="priority"><option value="">All priorities</option><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></label>
+        <button type="submit">Apply</button>
+        <button id="reset-filters" type="button" class="ghost">Reset</button>
+      </form>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>Issue</th><th>Employee</th><th>Priority</th><th>Status</th><th>Engineer</th><th>Action</th></tr></thead>
+        <tbody id="ticket-rows"></tbody>
+      </table></div>
+      <div id="empty" hidden><h3>No tickets found</h3><p>Create a ticket or adjust the filters.</p></div>
+      <footer class="pagination"><button id="previous">Previous</button><span id="page">Page 1</span><button id="next">Next</button></footer>
+    </section>
+  </main>
+  <dialog id="editor">
+    <form id="ticket-form">
+      <div class="dialog-heading"><h2 id="editor-title">Create ticket</h2><button type="button" id="close-dialog" class="ghost" aria-label="Close">✕</button></div>
+      <label>Employee<input name="employee" required maxlength="120" placeholder="Employee name"></label>
+      <label>Issue title<input name="title" required maxlength="120" placeholder="e.g. Laptop won't start"></label>
+      <label>Description<textarea name="description" required maxlength="2000" rows="4" placeholder="Describe the technical issue"></textarea></label>
+      <label>Priority<select name="priority"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select></label>
+      <div id="edit-only" hidden>
+        <label>Assigned engineer<input name="assignee" maxlength="120" placeholder="Engineer name"></label>
+        <label>Status<select name="status"></select></label>
+      </div>
+      <p class="form-message" id="form-message" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="delete-ticket" class="danger" hidden>Delete ticket</button><button type="submit" class="primary" id="save">Save ticket</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
