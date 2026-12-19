@@ -91,6 +91,14 @@ class BrowserTests(unittest.TestCase):
                         with page.expect_download() as export:
                             page.locator("#xlsx-export").click()
                         self.assertTrue(export.value.suggested_filename.endswith(".xlsx"))
+                        page.locator("#nav-assistant").click()
+                        page.get_by_role("button",name="My VPN keeps timing out").click()
+                        expect(page.locator(".chat-answer summary")).to_contain_text("VPN connection timeouts")
+                        page.get_by_role("button",name="Draft ticket").click()
+                        expect(page.locator("#ticket-form textarea")).to_have_value("My VPN keeps timing out")
+                        page.locator("#close-dialog").click()
+                        page.locator("#clear-chat").click()
+                        expect(page.locator("#chat-log article")).to_have_count(0)
                         self.assertFalse(page_errors,page_errors)
                     finally:
                         browser.close()

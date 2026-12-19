@@ -1,4 +1,4 @@
-# HelpDesk Pro — Service Analytics (v0.6)
+# HelpDesk Pro — Knowledge Assistant (v0.7)
 
 A Python-first service desk application for learning real backend development. Includes accounts, role-based permissions, ticket comments, audit history, SQLite/PostgreSQL, automated notifications, SLA escalation, file attachments, intelligent ticket triage and CI checks.
 
@@ -113,6 +113,24 @@ Sign in as an administrator and open **Analytics**. Pick a 7, 30 or 90 day windo
 - Workload shows active assignments and completed work by engineer for this selection. It does not account for complexity or shift length. Unassigned and unattributed work remains in overall totals.
 - The report and exports are generated in memory for small teams. For large datasets, move summaries into SQL and stream the exports.
 
+## AI assistant and retrieval-augmented generation
+
+Sign in and choose **AI assistant**. Try “My VPN keeps timing out”. Expand **Source** to check the original guide. **Draft ticket** copies only your question into the normal ticket editor. Review it and click Save ticket if you want to submit it.
+
+The default mode searches ten bundled support guides and displays the matching article verbatim. It works without a paid API or an installed language model. To turn on generative answers, install [Ollama](https://ollama.com/download/windows), start it locally and run these commands in the activated environment after stopping any existing HelpDesk server:
+
+```powershell
+ollama pull qwen2.5:3b
+$env:HELPDESK_OLLAMA_MODEL = "qwen2.5:3b"
+python -m app.start
+```
+
+Use a downloaded local model. The environment setting applies to the current PowerShell session. Remove it with `Remove-Item Env:HELPDESK_OLLAMA_MODEL` and restart the app to return to guide-only answers. Look for **AI response** to confirm generation. If the local service is busy, unreachable or returns an invalid response, the guide is shown directly. A cold model may need to warm up before the 20-second network timeout.
+
+- Retrieval uses TF-IDF over English article titles and keywords. A weak or ambiguous match offers a ticket draft. It can miss paraphrases. Edit `app/data/knowledge.json` and restart the server to refresh the index. Only include material appropriate for every signed-in user.
+- When enabled, the app passes the question and the best matching guide to the Ollama chat endpoint on 127.0.0.1:11434. No ticket records, attachments or prior messages are retrieved. Do not enter secrets. Model answers may contain mistakes. Check the original guide before acting.
+- The browser keeps the last ten exchanges in memory and clears them on logout or reload. Questions are independent. HelpDesk does not save a chat transcript. The assistant has no tools to run commands or change tickets.
+
 ## Database
 
 SQLite is the default. The existing v0.1 database is upgraded in place on startup, retaining old ticket data. **Back up helpdesk.db before upgrading.** Legacy tickets without accounts remain available to an admin; legacy names are preserved, and a real engineer account must be selected before continuing an assigned ticket's workflow. This is a schema migration, not a data transfer from SQLite into PostgreSQL.
@@ -154,6 +172,7 @@ For write requests in Swagger, enter `1` in the `X-Helpdesk-Request` header. Log
 | GET / PUT | /api/engineers/skills (GET), /api/engineers/{engineer_id}/skills (PUT) | Admin-only skill profiles |
 | GET | /api/tickets/{id}/triage | Scoped suggestions, admin-only engineer recommendations |
 | POST | /api/tickets/{id}/triage/review | Admin confirms category and optional priority/assignment with current version |
+| POST | /api/assistant | Signed-in support question (1–600 characters), answer mode and matching guide |
 | GET | /api/reports | Admin analytics. Optional days (1–90), category and format (json, csv, xlsx) |
 | GET | /api/summary | Role-scoped dashboard metrics |
 | GET | /api/notifications | Current user's inbox and unread count |
@@ -177,6 +196,7 @@ app/
   notifications.py Durable inbox, SLA events and email outbox
   worker.py       Periodic SLA scan, SMTP delivery and retries
   attachments.py  Binary upload, file validation, private storage and quotas
+  assistant.py    Article retrieval, local Ollama generation and fallback
   reports.py      SLA calculations, workload, CSV and Excel downloads
   triage.py       Local classifier, priority rules and skill ranking
   data/           Synthetic training examples

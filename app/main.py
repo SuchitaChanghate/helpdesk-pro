@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.database import Database
 from app.reports import install_reports
+from app.assistant import install_assistant
 from app.attachments import (AttachmentRepository, AttachmentNotFound, AttachmentDenied,
                              InvalidAttachment, AttachmentTooLarge, AttachmentQuota, AttachmentCorrupt,
                              MAX_FILE_BYTES, content_disposition, validate_filename)
@@ -39,7 +40,7 @@ def create_app(db_path=None):
         database.initialize()
         yield
 
-    app = FastAPI(title="HelpDesk Pro", version="0.6.0", lifespan=lifespan)
+    app = FastAPI(title="HelpDesk Pro", version="0.7.0", lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     for error, code in [(TicketNotFound, 404), (WorkflowError, 409), (Conflict, 409),
@@ -78,6 +79,7 @@ def create_app(db_path=None):
         return user
 
     install_reports(app, database, admin)
+    install_assistant(app, current_user, csrf)
 
     @app.get("/", include_in_schema=False)
     def dashboard():
@@ -85,7 +87,7 @@ def create_app(db_path=None):
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "version": "0.6.0"}
+        return {"status": "ok", "version": "0.7.0"}
 
     @app.post("/api/auth/register", response_model=User, status_code=201, dependencies=[Depends(csrf)])
     def register(data: Register):

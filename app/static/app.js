@@ -23,6 +23,7 @@ function badge(value) { const node=document.createElement("span"); node.classNam
 function cell(row,value) {const c=row.insertCell(); if(value instanceof Node)c.appendChild(value);else c.textContent=value;return c;}
 
 function showAuth(message="") {
+  resetChat();
   user=null; inboxRequest++; $("notification-items").replaceChildren(); $("unread-badge").hidden=true;
   if(dialog.open)dialog.close();
   $("workspace").hidden=true; $("auth-screen").hidden=false;
@@ -85,7 +86,7 @@ async function load() {
   }catch(err){notify(err.message,true);}
 }
 function selectScreen(name) {
-  for(const [key, screen] of [["reports","report-screen"],["tickets","ticket-screen"],["users","user-screen"],["notifications","notification-screen"]]){
+  for(const [key, screen] of [["assistant","assistant-screen"],["reports","report-screen"],["tickets","ticket-screen"],["users","user-screen"],["notifications","notification-screen"]]){
     $(screen).hidden=key!==name; $("nav-"+key).classList.toggle("selected",key===name);
   }
 }
@@ -288,7 +289,7 @@ form.onsubmit=async event=>{
         await request("/api/tickets/"+editing.id,{method:"PATCH",body:JSON.stringify(payload)});
       }
       notify("Ticket updated.");
-    }else{await post("/api/tickets",payload);notify("Ticket created.");page=0;}
+    }else{await post("/api/tickets",payload);notify("Ticket created.");page=0;selectScreen("tickets");}
     dialog.close();await load();
   }catch(err){$("form-message").textContent=err.message;}finally{$("save").disabled=false;}
 };
@@ -457,3 +458,73 @@ async function loadReport(){
     if(seq===reportRequest) $("report-message").textContent=error.message;
   }
 }
+
+let chatTurn = 0;
+function resetChat(){
+  chatTurn++;
+  $("chat-log").replaceChildren();
+  $("chat-form").reset();
+  $("chat-status").textContent="";
+  $("chat-send").disabled=false;
+  $("chat-prompts").hidden=false;
+}
+$("nav-assistant").onclick=()=>{selectScreen("assistant");$("chat-question").focus();};
+$("clear-chat").onclick=resetChat;
+for(const prompt of $("chat-prompts").querySelectorAll("button")){
+  prompt.onclick=()=>{
+    $("chat-question").value=prompt.textContent;
+    $("chat-form").requestSubmit();
+  };
+}
+function bubble(label, text, mine=false){
+  const log=$("chat-log"), entry=document.createElement("article");
+  const heading=document.createElement("strong"), body=document.createElement("p");
+  entry.className=mine?"chat-mine":"chat-answer";
+  heading.textContent=label;body.textContent=text;
+  entry.append(heading,body);log.append(entry);
+  while(log.children.length>20)log.firstElementChild.remove();
+  log.scrollTop=log.scrollHeight;
+  return entry;
+}
+$("chat-form").onsubmit=async event=>{
+  event.preventDefault();
+  const question=$("chat-question").value.trim(), account=user;
+  if(!question || !account || $("chat-send").disabled)return;
+  const turn=++chatTurn;
+  $("chat-question").value="";
+  $("chat-send").disabled=true;
+  $("chat-prompts").hidden=true;
+  bubble("You",question,true);
+  $("chat-status").textContent="Checking support guides…";
+  try{
+    const result=await post("/api/assistant",{question});
+    if(turn!==chatTurn || user!==account)return;
+    $("chat-status").textContent="";
+    const labels={generated:"AI response · Verify against the source",article:"Support guide",
+      fallback:"AI unavailable · Showing the guide",unmatched:"No clear match"};
+    const reply=bubble(labels[result.mode],result.answer);
+    if(result.source){
+      const source=document.createElement("details"), title=document.createElement("summary");
+      title.textContent="Source · "+result.source.title;
+      const body=document.createElement("p");body.textContent=result.source.body;
+      source.append(title,body);reply.append(source);
+    }
+    const draft=document.createElement("button");
+    draft.textContent="Draft ticket";
+    draft.onclick=async()=>{
+      if(user!==account || dialog.open)return;
+      await openEditor();
+      if(dialog.open && user===account && !editing){
+        form.elements.title.value=question.slice(0,120);
+        form.elements.description.value=question;
+        form.elements.description.focus();
+      }
+    };
+    reply.append(draft);
+    $("chat-log").scrollTop=$("chat-log").scrollHeight;
+  }catch(error){
+    if(turn===chatTurn)$("chat-status").textContent=error.message;
+  }finally{
+    if(turn===chatTurn)$("chat-send").disabled=false;
+  }
+};

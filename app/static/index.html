@@ -26,6 +26,7 @@
       <div class="brand"><span class="logo">H</span><span>HelpDesk <strong>Pro</strong></span></div>
       <nav aria-label="Main">
         <button class="nav selected" id="nav-tickets">Tickets</button>
+        <button class="nav" id="nav-assistant">AI assistant</button>
         <button class="nav" id="nav-notifications">Notifications <span id="unread-badge" class="unread-badge" hidden>0</span></button>
         <button class="nav" id="nav-reports" hidden>Analytics</button>
         <button class="nav" id="nav-users" hidden>Team management</button>
@@ -63,6 +64,25 @@
           <div id="empty" hidden><h3>No tickets found</h3><p>Create a ticket or adjust the filters.</p></div>
           <footer class="pagination"><button id="previous">Previous</button><span id="page">Page 1</span><button id="next">Next</button></footer>
         </section>
+      </section>
+      <section id="assistant-screen" hidden>
+        <header><div><h1>AI assistant</h1><p>Search support guides or draft a ticket for IT.</p></div>
+          <button id="clear-chat">Clear chat</button>
+        </header>
+        <div class="panel chat-panel">
+          <div id="chat-log" role="log" aria-label="Support conversation" aria-live="polite"></div>
+          <div id="chat-prompts">
+            <button>My VPN keeps timing out</button><button>How do I attach a screenshot?</button>
+            <button>What is the SLA for High priority?</button>
+          </div>
+          <form id="chat-form">
+            <label for="chat-question">Ask a support question</label>
+            <div><input id="chat-question" maxlength="600" required autocomplete="off" placeholder="Describe the problem and name the service…">
+            <button class="primary" id="chat-send">Send</button></div>
+            <small>Each question is handled separately. Leave out passwords, codes and personal data.</small>
+          </form>
+          <p role="status" id="chat-status"></p>
+        </div>
       </section>
       <section id="report-screen" hidden>
         <header><div><h1>Service analytics</h1><p>Non-archived tickets created in the selected UTC period.</p></div>
