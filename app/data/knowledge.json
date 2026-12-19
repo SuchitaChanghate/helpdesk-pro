@@ -1,0 +1,52 @@
+[
+  {
+    "id":"vpn","title":"VPN connection timeouts",
+    "keywords":"vpn remote access tunnel timing out timeout times out disconnected disconnects drops connecting",
+    "body":"Disconnect the VPN and check whether an ordinary website opens. If it does, reopen your approved VPN client, select the usual company profile and reconnect once. If the timeout continues, record the error code, time and network type for support. Never include your password or verification code."
+  },
+  {
+    "id":"wifi","title":"Wi-Fi and internet problems",
+    "keywords":"wifi wi-fi wireless internet network offline slow no connection router",
+    "body":"Check airplane mode and reconnect to your usual trusted Wi-Fi network. Try another website and check whether another device on the same network can connect. If several devices are offline, report the affected location and when the problem began."
+  },
+  {
+    "id":"access","title":"Password reset and sign-in help",
+    "keywords":"forgot forgotten password reset locked out login log in sign in account credentials",
+    "body":"Check the email address and Caps Lock before trying again. For a company account, open your organization’s official recovery portal directly. HelpDesk Pro has no self-service password reset. If you cannot sign in, contact your administrator through a verified channel. Never share a password or one-time code."
+  },
+  {
+    "id":"phishing","title":"Report a suspicious email",
+    "keywords":"phishing suspicious email scam malicious link clicked spam fake message",
+    "body":"Avoid opening attachments or following links. Use your organization’s phishing report option or contact IT through a verified channel. If you already entered credentials, notify IT immediately and use the official account recovery process. Share the sender and time without copying sensitive content."
+  },
+  {
+    "id":"printer","title":"Printer offline or jobs stuck",
+    "keywords":"print printing printer offline queue stuck paper jam",
+    "body":"Check that the printer is powered on and shows no paper or toner warning. Confirm the selected printer and check your own print queue for paused jobs. Retry one test page. If it fails, report the printer name, location and displayed error."
+  },
+  {
+    "id":"power","title":"Laptop power and charging",
+    "keywords":"battery charger charging laptop power won't turn on start boot black screen",
+    "body":"Check the power indicator and connect the approved charger to a working outlet. If you see damage or swelling, stop using the device and contact IT. Otherwise try powering it on once. Include any lights or error messages in your ticket."
+  },
+  {
+    "id":"software","title":"Applications that freeze or crash",
+    "keywords":"software application app excel outlook word crashes freezes crashing frozen unresponsive opening",
+    "body":"Save any work you can. Close and reopen the affected application, then check whether the problem also occurs with a new blank file. Record the application version, error message and steps that reproduce the problem. Leave confidential document contents out of the ticket."
+  },
+  {
+    "id":"sla","title":"Ticket priorities and SLA deadlines",
+    "keywords":"sla deadline due resolution hours priority critical high low medium overdue escalation",
+    "body":"HelpDesk Pro counts elapsed hours from ticket creation. Critical tickets have 4 hours, High 8 hours, Medium 24 hours and Low 72 hours. Changing priority recalculates the deadline from the original creation time. Check the deadline column in Tickets for the exact time."
+  },
+  {
+    "id":"files","title":"Attach a screenshot or log",
+    "keywords":"attachments attachment upload file screenshots image pdf csv logs size limit",
+    "body":"Save the ticket first. Open it with Manage, choose a file under Attachments and select Upload file. Supported files are PNG, JPG, JPEG, PDF and UTF-8 TXT, LOG or CSV. Each file can be up to 5 MiB. A ticket allows 10 active files totalling up to 25 MiB. Remove sensitive data first."
+  },
+  {
+    "id":"workflow","title":"Create or reopen a support ticket",
+    "keywords":"create raise submit new reopen closed resolved close ticket request issue",
+    "body":"In Tickets, choose New ticket, describe the issue and its impact, select a priority and save. An administrator can assign an engineer. After resolution, the requester can close the ticket. To reopen a closed request, choose Manage, change Status to Open and save."
+  }
+]
