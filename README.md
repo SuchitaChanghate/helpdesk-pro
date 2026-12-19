@@ -11,12 +11,14 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m app.manage create-admin --name "Administrator" --email "admin@example.com"
-python -m uvicorn app.main:app --reload
+python -m app.start
 ```
 
-The admin command prompts you for your own password (12 or more characters). There are no default credentials. Open **http://127.0.0.1:8000**. Sign in with the administrator account, choose **Team management**, and create an engineer account. Employees can register using the sign-in screen.
+The admin command prompts you for your own password (12 or more characters). There are no default credentials. Keep PowerShell open. The launcher opens your browser when ready. If port 8000 is busy, it selects a free port without stopping any existing process. Use the printed HelpDesk Pro URL if the browser does not open. Press Ctrl+C only when finished. Sign in with the administrator account, choose **Team management**, and create an engineer account. Employees can register using the sign-in screen.
 
 If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` in place of `python`. On macOS/Linux activate with `source .venv/bin/activate`.
+
+For later starts, run `python -m app.start` in the activated environment. Use `python -m app.start --no-browser` to print the URL without launching a browser. For a health check, append `api/health` to the printed URL.
 
 ### Roles and workflow
 
@@ -121,7 +123,7 @@ Replace the username, password and database name with your actual values. URL-en
 
 ## REST API
 
-Swagger UI: **http://127.0.0.1:8000/docs**.
+Append `docs` to the printed dashboard URL to open Swagger UI.
 
 For write requests in Swagger, enter `1` in the `X-Helpdesk-Request` header. Login first; Swagger and dashboard use the same browser session cookie.
 
