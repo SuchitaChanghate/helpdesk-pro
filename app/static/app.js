@@ -32,6 +32,7 @@ function setupWorkspace(account) {
   user=account; page=0; inboxPage=0; $("unread-only").checked=false; filters.reset(); notify(""); refreshBadge();
   $("auth-screen").hidden=true; $("workspace").hidden=false;
   $("user-name").textContent=user.name; $("user-role").textContent=user.role;
+  $("nav-reports").hidden=user.role!=="admin";
   $("nav-users").hidden=user.role!=="admin"; $("archive-filter").hidden=user.role!=="admin";
   $("scope-text").textContent=({admin:"Manage all requests, assignments and service levels.",engineer:"Track your assigned tickets and requests.",employee:"Create and track your own IT requests."})[user.role];
   showTickets();
@@ -84,7 +85,7 @@ async function load() {
   }catch(err){notify(err.message,true);}
 }
 function selectScreen(name) {
-  for(const [key, screen] of [["tickets","ticket-screen"],["users","user-screen"],["notifications","notification-screen"]]){
+  for(const [key, screen] of [["reports","report-screen"],["tickets","ticket-screen"],["users","user-screen"],["notifications","notification-screen"]]){
     $(screen).hidden=key!==name; $("nav-"+key).classList.toggle("selected",key===name);
   }
 }
@@ -387,3 +388,72 @@ $("inbox-next").onclick=()=>{if((inboxPage+1)*pageSize<inboxTotal){inboxPage++;l
 $("read-all").onclick=async()=>{try{await post("/api/notifications/read-all",{});inboxPage=0;await loadInbox();}catch(e){$("notification-message").textContent=e.message;}};
 setInterval(refreshBadge,20000);
 request("/api/auth/me").then(setupWorkspace).catch(()=>showAuth());
+
+const reportFilters = $("report-filters");
+reportFilters.elements.category.replaceChildren(
+  ...Array.from(filters.elements.category.options, option => option.cloneNode(true))
+);
+let reportRequest = 0;
+$("nav-reports").onclick = () => {selectScreen("reports"); loadReport();};
+reportFilters.onchange = loadReport;
+reportFilters.onsubmit = event => {event.preventDefault(); loadReport();};
+
+async function loadReport(){
+  const seq = ++reportRequest, account = user;
+  const params = new URLSearchParams(new FormData(reportFilters));
+  if (!params.get("category")) params.delete("category");
+  $("report-results").hidden = $("downloads").hidden = true;
+  $("report-message").textContent = "Loading report…";
+  try {
+    const report = await request("/api/reports?" + params);
+    if (seq !== reportRequest || account !== user) return;
+    const stats = report.stats;
+    $("report-message").textContent = stats.total ?
+      "Updated " + date(report.as_of) : "No tickets match this period and category.";
+    if (!stats.total) return;
+    for (const kind of ["csv","xlsx"]) {
+      $(kind+"-export").href = "/api/reports?" + params + "&format=" + kind;
+    }
+    const metrics = $("report-metrics");
+    metrics.replaceChildren();
+    for (const [label,value,note] of [
+      ["Tickets created",stats.total,stats.resolved+" resolved or closed"],
+      ["Active",stats.active,"Includes unassigned requests"],
+      ["Overdue",stats.overdue,"Active tickets past deadline"],
+      ["Resolution SLA",stats.sla_percent === null ? "—" : stats.sla_percent+"%",
+       stats.met+" met · "+stats.missed+" missed · "+stats.unknown+" unknown"]
+    ]){
+      const card=document.createElement("article");
+      for (const [tag,content] of [["span",label],["strong",value],["small",note]]){
+        const el=document.createElement(tag);el.textContent=content;card.append(el);
+      }
+      metrics.append(card);
+    }
+    const daily=$("daily-bars"), peak=Math.max(...Object.values(report.daily),1);
+    daily.replaceChildren();
+    for (const [day,count] of Object.entries(report.daily)){
+      const bar=document.createElement("div");
+      bar.title=day+" · "+count+" created";
+      bar.setAttribute("role","img");bar.setAttribute("aria-label",bar.title);
+      bar.style.height=count ? Math.max(2,100*count/peak)+"%" : "0%";
+      daily.append(bar);
+    }
+    $("first-date").textContent=report.start;
+    $("last-date").textContent=report.as_of.slice(0,10);
+    const categories=$("category-bars");categories.replaceChildren();
+    for (const [label,count] of Object.entries(report.categories)){
+      const meter=document.createElement("progress");
+      meter.max=stats.total;meter.value=count;meter.setAttribute("aria-label",label);
+      categories.append(label,meter,String(count));
+    }
+    const body=$("engineer-report");body.replaceChildren();
+    for (const person of report.engineers){
+      const row=body.insertRow();
+      for (const key of ["name","active","overdue","resolved","met","missed"]) cell(row,person[key]);
+    }
+    if(!report.engineers.length) cell(body.insertRow(),"No assigned engineers in this selection.").colSpan=6;
+    $("report-results").hidden = $("downloads").hidden = false;
+  } catch(error){
+    if(seq===reportRequest) $("report-message").textContent=error.message;
+  }
+}

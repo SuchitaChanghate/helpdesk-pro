@@ -88,6 +88,14 @@ class TicketRepository:
             if ticket.get("predicted_category") is None:
                 changes.update(prediction_for(ticket))
             changes.update(triage_reviewed_at=now(), triage_reviewed_by=user["id"])
+        # Freeze the deadline and assigned engineer when work is resolved.
+        # Closing keeps the snapshot. Reopening starts a new resolution cycle.
+        if changes.get("status") == "Resolved":
+            changes.update(resolved_at=now(),
+                           resolution_due_at=changes.get("due_at", ticket["due_at"]),
+                           resolution_engineer_id=changes.get("assignee_id", ticket["assignee_id"]))
+        elif ticket["status"] in ("Resolved", "Closed") and changes.get("status") in ("Open", "In Progress"):
+            changes.update(resolved_at=None, resolution_due_at=None, resolution_engineer_id=None)
         assignments = ", ".join(f"{key}=?" for key in changes)
         with self.database.connection() as db:
             row = db.execute(f"""UPDATE tickets SET {assignments}, updated_at=?, version=version+1

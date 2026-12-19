@@ -46,6 +46,9 @@ def migrate(db):
         "category_reason": "TEXT",
         "priority_reason": "TEXT",
         "triage_model": "TEXT",
+        "resolved_at": "TEXT",
+        "resolution_due_at": "TEXT",
+        "resolution_engineer_id": "INTEGER REFERENCES users(id)",
         "triage_reviewed_at": "TEXT",
         "triage_reviewed_by": "INTEGER REFERENCES users(id)",
     }.items():

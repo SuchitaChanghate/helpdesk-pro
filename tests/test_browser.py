@@ -82,6 +82,15 @@ class BrowserTests(unittest.TestCase):
                         page.get_by_role("button",name="Confirm triage").click()
                         expect(page.locator("#triage-state")).to_have_text("Reviewed")
                         expect(page.locator("#ticket-form select[name=assignee_id]")).to_have_value(str(engineer["id"]))
+                        page.locator("#close-dialog").click()
+                        page.locator("#nav-reports").click()
+                        expect(page.locator("#report-metrics strong").first).to_have_text("1")
+                        expect(page.locator("#engineer-report")).to_contain_text("Browser Engineer")
+                        page.locator("#report-filters select[name=days]").select_option("7")
+                        expect(page.locator("#daily-bars div")).to_have_count(7)
+                        with page.expect_download() as export:
+                            page.locator("#xlsx-export").click()
+                        self.assertTrue(export.value.suggested_filename.endswith(".xlsx"))
                         self.assertFalse(page_errors,page_errors)
                     finally:
                         browser.close()

@@ -1,4 +1,4 @@
-# HelpDesk Pro — Intelligent Triage (v0.5)
+# HelpDesk Pro — Service Analytics (v0.6)
 
 A Python-first service desk application for learning real backend development. Includes accounts, role-based permissions, ticket comments, audit history, SQLite/PostgreSQL, automated notifications, SLA escalation, file attachments, intelligent ticket triage and CI checks.
 
@@ -103,6 +103,16 @@ In **Team management**, choose an engineer and save their technical skills. Crea
 - Engineer recommendations match administrator-configured skills and rank by count of active assigned tickets, with a deterministic tie-breaker. They do not measure availability, shift scheduling or complexity. No engineer is assigned automatically.
 - Edits to the title or description refresh suggestions and clear the review marker without replacing a previously chosen category. Legacy tickets get suggestions on demand; viewing them does not write to the database.
 
+## Service analytics
+
+Sign in as an administrator and open **Analytics**. Pick a 7, 30 or 90 day window and an optional category. Refresh recalculates the report. CSV contains ticket rows. Excel includes the summary, ticket rows, engineer results and daily intake. Both downloads query the same filters at download time and omit ticket descriptions, comments and files.
+
+- The period covers creation dates in UTC, including today. Archived tickets are excluded. The view shows the current state of those tickets, so older backlog falls outside the selected period.
+- The resolution SLA percentage is 100 × on-time resolutions / measured resolutions. Pending tickets and unknown historical outcomes are excluded. No measured tickets displays a dash. A resolution exactly at the deadline counts as on time.
+- New resolutions save their timestamp, deadline and assigned engineer together. Closing preserves them. Reopening clears them until the next resolution. Resolution hours run from original creation to latest resolution. Older completed tickets without a snapshot remain unknown.
+- Workload shows active assignments and completed work by engineer for this selection. It does not account for complexity or shift length. Unassigned and unattributed work remains in overall totals.
+- The report and exports are generated in memory for small teams. For large datasets, move summaries into SQL and stream the exports.
+
 ## Database
 
 SQLite is the default. The existing v0.1 database is upgraded in place on startup, retaining old ticket data. **Back up helpdesk.db before upgrading.** Legacy tickets without accounts remain available to an admin; legacy names are preserved, and a real engineer account must be selected before continuing an assigned ticket's workflow. This is a schema migration, not a data transfer from SQLite into PostgreSQL.
@@ -144,6 +154,7 @@ For write requests in Swagger, enter `1` in the `X-Helpdesk-Request` header. Log
 | GET / PUT | /api/engineers/skills (GET), /api/engineers/{engineer_id}/skills (PUT) | Admin-only skill profiles |
 | GET | /api/tickets/{id}/triage | Scoped suggestions, admin-only engineer recommendations |
 | POST | /api/tickets/{id}/triage/review | Admin confirms category and optional priority/assignment with current version |
+| GET | /api/reports | Admin analytics. Optional days (1–90), category and format (json, csv, xlsx) |
 | GET | /api/summary | Role-scoped dashboard metrics |
 | GET | /api/notifications | Current user's inbox and unread count |
 | POST | /api/notifications/{id}/read | Mark a notification read |
@@ -166,6 +177,7 @@ app/
   notifications.py Durable inbox, SLA events and email outbox
   worker.py       Periodic SLA scan, SMTP delivery and retries
   attachments.py  Binary upload, file validation, private storage and quotas
+  reports.py      SLA calculations, workload, CSV and Excel downloads
   triage.py       Local classifier, priority rules and skill ranking
   data/           Synthetic training examples
   static/         Browser dashboard, login and team management

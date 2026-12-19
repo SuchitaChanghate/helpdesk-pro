@@ -27,6 +27,7 @@
       <nav aria-label="Main">
         <button class="nav selected" id="nav-tickets">Tickets</button>
         <button class="nav" id="nav-notifications">Notifications <span id="unread-badge" class="unread-badge" hidden>0</span></button>
+        <button class="nav" id="nav-reports" hidden>Analytics</button>
         <button class="nav" id="nav-users" hidden>Team management</button>
         <a href="/docs" target="_blank" rel="noopener">API documentation ↗</a>
       </nav>
@@ -62,6 +63,31 @@
           <div id="empty" hidden><h3>No tickets found</h3><p>Create a ticket or adjust the filters.</p></div>
           <footer class="pagination"><button id="previous">Previous</button><span id="page">Page 1</span><button id="next">Next</button></footer>
         </section>
+      </section>
+      <section id="report-screen" hidden>
+        <header><div><h1>Service analytics</h1><p>Non-archived tickets created in the selected UTC period.</p></div>
+          <div id="downloads" hidden><a id="csv-export">CSV</a><a id="xlsx-export">Excel</a></div>
+        </header>
+        <form id="report-filters">
+          <label>Created in<select name="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label>
+          <label>Category<select name="category"></select></label>
+          <button type="submit">Refresh</button>
+        </form>
+        <p id="report-message" role="status"></p>
+        <div id="report-results" hidden>
+          <div class="report-metrics" id="report-metrics"></div>
+          <div class="report-grid">
+            <section class="panel"><h2>Daily ticket intake</h2><div id="daily-bars"></div>
+              <div class="report-axis"><span id="first-date"></span><span id="last-date"></span></div>
+            </section>
+            <section class="panel"><h2>Tickets by category</h2><div id="category-bars"></div></section>
+          </div>
+          <section class="panel"><div class="panel-header"><h2>Engineer workload</h2></div>
+            <div class="table-wrap"><table><thead><tr><th>Engineer</th><th>Active</th><th>Overdue</th><th>Resolved</th><th>SLA met</th><th>Missed</th></tr></thead>
+              <tbody id="engineer-report"></tbody></table></div>
+            <p class="report-note">Active work uses the current assignee. Completed work uses the engineer assigned at resolution. Tickets without a known engineer appear only in totals.</p>
+          </section>
+        </div>
       </section>
       <section id="notification-screen" hidden>
         <header><div><p class="eyebrow">SERVICE OPERATIONS</p><h1>Notifications</h1><p>Assignments, ticket updates, comments and SLA alerts.</p></div><button id="read-all" class="primary">Mark all read</button></header>
